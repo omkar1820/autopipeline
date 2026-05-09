@@ -1,0 +1,10 @@
+.env
+node_modules/
+coverage/
+terraform/.terraform/
+terraform/*.tfstate
+terraform/*.tfstate.backup
+terraform/tfplan
+trivy-report.json
+*.log
+.DS_Store

@@ -1,0 +1,116 @@
+###############################################################
+#  docker-compose.yml
+#  ONE COMMAND: docker compose up -d
+#  Everything auto-configures — no manual steps needed.
+###############################################################
+
+version: '3.8'
+
+services:
+
+  # ─────────────────────────────────────────────────────────
+  # Jenkins — pre-built with ALL tools + JCasC auto-config
+  # ─────────────────────────────────────────────────────────
+  jenkins:
+    build:
+      context: ./jenkins
+      dockerfile: Dockerfile
+    container_name: jenkins
+    restart: unless-stopped
+    privileged: true
+    user: root
+    ports:
+      - "8080:8080"
+      - "50000:50000"
+    volumes:
+      - jenkins_home:/var/jenkins_home
+      - /var/run/docker.sock:/var/run/docker.sock
+    environment:
+      - CASC_JENKINS_CONFIG=/usr/share/jenkins/ref/jenkins.yaml
+      - JENKINS_ADMIN_PASSWORD=${JENKINS_ADMIN_PASSWORD:-admin123}
+      - DOCKERHUB_USER=${DOCKERHUB_USER}
+      - DOCKERHUB_PASS=${DOCKERHUB_PASS}
+      - SONAR_TOKEN_FILE=/sonar-data/sonar_token
+      - GIT_REPO_URL=${GIT_REPO_URL}
+      - KUBECONFIG_BASE64=${KUBECONFIG_BASE64:-}
+    volumes:
+      - jenkins_home:/var/jenkins_home
+      - /var/run/docker.sock:/var/run/docker.sock
+      - sonar_data:/sonar-data:ro        # reads sonar token written by sonar-setup
+    depends_on:
+      sonar-setup:
+        condition: service_completed_successfully
+    networks:
+      - devops-net
+
+  # ─────────────────────────────────────────────────────────
+  # SonarQube
+  # ─────────────────────────────────────────────────────────
+  sonarqube:
+    image: sonarqube:community
+    container_name: sonarqube
+    restart: unless-stopped
+    depends_on:
+      - sonar-db
+    ports:
+      - "9000:9000"
+    environment:
+      SONAR_JDBC_URL: jdbc:postgresql://sonar-db:5432/sonar
+      SONAR_JDBC_USERNAME: sonar
+      SONAR_JDBC_PASSWORD: sonar
+    volumes:
+      - sonarqube_data:/opt/sonarqube/data
+      - sonarqube_extensions:/opt/sonarqube/extensions
+      - sonarqube_logs:/opt/sonarqube/logs
+    ulimits:
+      nofile:
+        soft: 65536
+        hard: 65536
+    networks:
+      - devops-net
+
+  # ─────────────────────────────────────────────────────────
+  # SonarQube setup sidecar — auto-configures Sonar & writes token
+  # ─────────────────────────────────────────────────────────
+  sonar-setup:
+    image: curlimages/curl:latest
+    container_name: sonar-setup
+    restart: "no"
+    volumes:
+      - sonar_data:/sonar-data
+      - ./jenkins/sonar-setup.sh:/sonar-setup.sh:ro
+    environment:
+      - SONAR_ADMIN_PASSWORD=${SONAR_ADMIN_PASSWORD:-admin123}
+    entrypoint: ["sh", "/sonar-setup.sh"]
+    depends_on:
+      - sonarqube
+    networks:
+      - devops-net
+
+  # ─────────────────────────────────────────────────────────
+  # SonarQube database
+  # ─────────────────────────────────────────────────────────
+  sonar-db:
+    image: postgres:15-alpine
+    container_name: sonar-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: sonar
+      POSTGRES_PASSWORD: sonar
+      POSTGRES_DB: sonar
+    volumes:
+      - sonar_db_data:/var/lib/postgresql/data
+    networks:
+      - devops-net
+
+networks:
+  devops-net:
+    driver: bridge
+
+volumes:
+  jenkins_home:
+  sonarqube_data:
+  sonarqube_extensions:
+  sonarqube_logs:
+  sonar_db_data:
+  sonar_data:

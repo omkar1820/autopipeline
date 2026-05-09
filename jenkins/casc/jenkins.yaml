@@ -1,0 +1,93 @@
+###############################################################
+#  Jenkins Configuration as Code
+#  Everything Jenkins needs is set here — no UI clicks needed
+###############################################################
+
+jenkins:
+  systemMessage: "DevSecOps Pipeline — Auto-configured. Ready to build."
+  numExecutors: 2
+  mode: NORMAL
+  scmCheckoutRetryCount: 2
+
+  securityRealm:
+    local:
+      allowsSignup: false
+      users:
+        - id: "admin"
+          password: "${JENKINS_ADMIN_PASSWORD:-admin123}"
+
+  authorizationStrategy:
+    loggedInUsersCanDoAnything:
+      allowAnonymousRead: false
+
+  globalNodeProperties:
+    - envVars:
+        env:
+          - key: "DOCKER_IMAGE"
+            value: "${DOCKERHUB_USER:-myuser}/devsecops-demo"
+          - key: "K8S_NAMESPACE"
+            value: "production"
+
+# ── SonarQube server ─────────────────────────────────────────
+unclassified:
+  sonarGlobalConfiguration:
+    buildWrapperEnabled: false
+    installations:
+      - name: "SonarQube"
+        serverUrl: "http://sonarqube:9000"
+        credentialsId: "sonarqube-token"
+        triggers:
+          skipScmCause: false
+          skipUpstreamCause: false
+
+  timestamper:
+    allPipelines: true
+
+# ── Credentials (injected from .env / docker-compose env) ────
+credentials:
+  system:
+    domainCredentials:
+      - credentials:
+          - usernamePassword:
+              scope: GLOBAL
+              id: "dockerhub-credentials"
+              username: "${DOCKERHUB_USER:-myuser}"
+              password: "${DOCKERHUB_PASS:-changeme}"
+              description: "Docker Hub credentials"
+
+          - string:
+              scope: GLOBAL
+              id: "sonarqube-token"
+              secret: "${SONAR_TOKEN:-squ_placeholder}"
+              description: "SonarQube authentication token"
+
+          - file:
+              scope: GLOBAL
+              id: "k8s-kubeconfig"
+              fileName: "kubeconfig"
+              secretBytes: "${KUBECONFIG_BASE64:-}"
+              description: "Kubernetes kubeconfig (base64 encoded)"
+
+# ── Seed job: auto-creates the pipeline job on startup ───────
+jobs:
+  - script: >
+      pipelineJob('devsecops-pipeline') {
+        description('Auto-created DevSecOps Pipeline — runs full CI/CD')
+        definition {
+          cpsScm {
+            scm {
+              git {
+                remote {
+                  url(System.getenv('GIT_REPO_URL') ?: 'https://github.com/youruser/devsecops-demo.git')
+                  credentials('github-credentials')
+                }
+                branch('*/main')
+              }
+            }
+            scriptPath('Jenkinsfile')
+          }
+        }
+        triggers {
+          scm('H/5 * * * *')
+        }
+      }

@@ -1,0 +1,15 @@
+git
+workflow-aggregator
+pipeline-stage-view
+docker-workflow
+sonar
+kubernetes-cli
+credentials-binding
+timestamper
+ansicolor
+htmlpublisher
+pipeline-utility-steps
+job-dsl
+configuration-as-code
+configuration-as-code-support
+blueocean
